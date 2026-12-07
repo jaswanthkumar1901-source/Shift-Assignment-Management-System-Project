@@ -7,45 +7,48 @@
 - Database: MongoDB
 - Database Name: shift_management
 
-## Collections
-
-| Collection | Purpose |
-|---|---|
-| users | Staff and manager accounts |
-| shifts | Shift schedules and timings |
-| assignments | Staff-to-shift allocation records |
-
 ## Entity Relationship Diagram
 
-![Collections and Relations](collections-diagram.svg)
+<p align="center">
+  <img src="./collections-diagram.svg"
+       width="900"
+       alt="Shift Assignment Management System ER Diagram">
+</p>
+
+## Database Collections
+
+| Collection | Description |
+|---|---|
+| users | Stores staff and manager accounts |
+| shifts | Stores shift schedules and timings |
+| assignments | Stores staff-to-shift assignments |
 
 ## Collection Relationships
 
-| Parent | Child | Type | Reference |
+| Parent | Child | Relationship | Reference |
 |---|---|---|---|
-| users | shifts | 1:M | createdBy |
-| users | assignments | 1:M | staffId |
-| users | assignments | 1:M | assignedBy |
-| shifts | assignments | 1:M | shiftId |
-| users | shifts | M:M | Through assignments |
+| users | shifts | One-to-Many | createdBy |
+| users | assignments | One-to-Many | staffId |
+| users | assignments | One-to-Many | assignedBy |
+| shifts | assignments | One-to-Many | shiftId |
+| users | shifts | Many-to-Many | Through assignments |
+
+## Database Constraints
+
+- Email addresses must be unique.
+- Passwords must be securely hashed.
+- User roles must be STAFF or MANAGER.
+- Shift end time must be greater than start time.
+- Duplicate assignments are prohibited.
+- Overlapping shifts for the same staff are prohibited.
+- All records must be persisted in MongoDB.
+- Relationships use MongoDB ObjectId references.
+- Backend validation must enforce referential integrity.
 
 ## Diagram Notation
 
-- PK: Primary identifier
-- FK: Logical document reference
-- UK: Unique index
-- 1:M: One-to-many relationship
-- M:M: Many-to-many relationship
-- Dashed line: Document reference
-
-## Database Design Notes
-
-- MongoDB stores records using BSON documents.
-- ObjectId references connect related collections.
-- Passwords must be hashed using bcrypt.
-- Email addresses must be unique.
-- Shift end time must be greater than start time.
-- Duplicate staff and shift assignments are prohibited.
-- Overlapping shifts for the same staff are prohibited.
-- MongoDB does not automatically enforce foreign keys.
-- Backend validation and transactions enforce integrity.
+- PK: Primary Key
+- FK: Logical Reference
+- UK: Unique Key
+- 1:M: One-to-Many
+- M:M: Many-to-Many
