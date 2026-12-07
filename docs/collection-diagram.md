@@ -10,7 +10,7 @@
 ## Entity Relationship Diagram
 
 <p align="center">
-  <img src="./collections-diagram.svg"
+  <img src="docs/collections-diagram.svg"
        width="900"
        alt="Shift Assignment Management System ER Diagram">
 </p>
