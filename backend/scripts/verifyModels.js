@@ -3,8 +3,8 @@ require("dotenv").config();
 const mongoDB=require("mongoose");
 const connectDB=require("../config/db");
 
-const User=require("../models/User");
-const Shift=require("../models/Shift");
+const User=require("../models/user");
+const Shift=require("../models/shift");
 const Assignment=require("../models/assignment");
 const { default: mongoose } = require("mongoose");
 
