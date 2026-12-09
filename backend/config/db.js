@@ -1,13 +1,15 @@
 const mongoose=require("mongoose");
-const dotenv=require("dotenv");
+
 const connectDB=async ()=>{
-    try{
-        const con=await mongoose.connect(process.env.MONGO_URI);
-        console.log(`MongoDB connected: ${con.connection.host}`)
+    if(!process.env.MONGO_URI){
+        throw new Error("MONGO_URI is not defined");
     }
-    catch(error){
-        console.log(`Error : ${error.message}`);
-    }
+    const con=await mongoose.connect(process.env.MONGO_URI,{
+        serverSelectionTimeoutMS: 5000
+    });
+
+    console.log(`MongoDB connected : ${con.connection.host}`);
+    console.log(`Database name: ${con.connection.name}`);
 }
 
 module.exports =connectDB;

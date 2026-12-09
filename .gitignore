@@ -1,5 +1,25 @@
-backend/.env
-backend/node_modules
-backend/package-lock.json
-backend/package.json
-frontend/.env
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Frontend build output
+dist/
+build/
+
+# Testing
+coverage/
+
+# Log files
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editor configuration
+.vscode/
+.idea/
