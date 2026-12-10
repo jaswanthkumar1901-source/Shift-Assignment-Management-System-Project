@@ -34,4 +34,18 @@ router.get(
     shiftController.getShiftById
 );
 
+router.patch(
+    "/:id",
+    authMiddleware,
+    authorizeRoles("MANAGER"),
+    shiftController.updateShift
+);
+
+router.delete(
+    "/:id",
+    authMiddleware,
+    authorizeRoles("MANAGER"),
+    shiftController.deleteShift
+);
+
 module.exports = router;

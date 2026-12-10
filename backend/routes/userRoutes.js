@@ -6,11 +6,12 @@ const getCurrentUser = require("../controllers/getCurrentUserController");
 
 const authMiddleware = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
+const loginRateLimit = require("../middleware/loginRateLimit");
 
 const router = express.Router();
 
 router.post("/register", registerUser);
-router.post("/login", loginUser);
+router.post("/login", loginRateLimit, loginUser);
 
 router.get("/me", authMiddleware, getCurrentUser);
 

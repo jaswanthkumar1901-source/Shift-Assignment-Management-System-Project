@@ -1,42 +1,79 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
-const mongoDB=require("mongoose");
-const connectDB=require("../config/db");
+const mongoose = require("mongoose");
+const connectDB = require("../config/db");
+const User = require("../models/user");
+const Shift = require("../models/shift");
+const Assignment = require("../models/assignment");
 
-const User=require("../models/user");
-const Shift=require("../models/shift");
-const Assignment=require("../models/assignment");
-const { default: mongoose } = require("mongoose");
+const requiredIndexes = [
+    {
+        name: "users",
+        model: User,
+        indexes: [
+            { name: "email_1", key: { email: 1 }, unique: true },
+            { name: "role_1", key: { role: 1 } }
+        ]
+    },
+    {
+        name: "shifts",
+        model: Shift,
+        indexes: [
+            { name: "startTime_1_endTime_1", key: { startTime: 1, endTime: 1 } },
+            { name: "createdBy_1", key: { createdBy: 1 } }
+        ]
+    },
+    {
+        name: "assignments",
+        model: Assignment,
+        indexes: [
+            {
+                name: "staffId_1_shiftId_1",
+                key: { staffId: 1, shiftId: 1 },
+                unique: true
+            },
+            { name: "shiftId_1", key: { shiftId: 1 } },
+            { name: "assignedBy_1", key: { assignedBy: 1 } }
+        ]
+    }
+];
 
-const verifyModels = async () => {
-    try{
+const sameKey = (actual, expected) =>
+    JSON.stringify(actual) === JSON.stringify(expected);
+
+const verifyIndexes = async () => {
+    let failed = false;
+
+    try {
         await connectDB();
 
-        await User.init();
-        await Shift.init();
-        await Assignment.init();
+        for (const collection of requiredIndexes) {
+            const actualIndexes = await collection.model.collection.indexes();
 
-        console.log("\nAll models initialized successfully");
+            for (const expected of collection.indexes) {
+                const actual = actualIndexes.find(index => index.name === expected.name);
+                const valid = actual &&
+                    sameKey(actual.key, expected.key) &&
+                    Boolean(actual.unique) === Boolean(expected.unique);
 
-        console.log("\nUser indexes:");
-        console.log(await User.collection.indexes());
+                console.log(`${valid ? "PASS" : "FAIL"}: ${collection.name}.${expected.name}`);
+                if (!valid) {
+                    failed = true;
+                }
+            }
+        }
 
-        console.log("\nShift indexes:");
-        console.log(await Shift.collection.indexes());
-
-        console.log("\nAssignment indexes:");
-        console.log(await Assignment.collection.indexes());
-
-        console.log("\nModel initialization test passed");
+        if (failed) {
+            process.exitCode = 1;
+        } else {
+            console.log("All required database indexes are present");
+        }
+    } catch (error) {
+        console.error("Index verification failed:", error.name || "Error");
+        process.exitCode = 1;
+    } finally {
+        await mongoose.disconnect().catch(() => {});
     }
-    catch(error){
-        console.error("verification failed : ",error.message);
-        process.exit(1);
-    }
-    finally{
-        await mongoose.disconnect();
-        console.log("\nMongoDB disconnected");
-    }
-}
+};
 
-verifyModels();
+verifyIndexes();

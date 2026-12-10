@@ -1,74 +1,60 @@
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("../models/user");
+const HttpError = require("../utils/httpError");
 
 const authMiddleware = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
-
         if (!authHeader) {
-            return res.status(401).json({
-                success: false,
-                message: "Authorization token is required"
-            });
+            throw new HttpError(
+                401,
+                "Authorization token is required",
+                "TOKEN_REQUIRED"
+            );
         }
 
         const parts = authHeader.trim().split(/\s+/);
-
-        if (
-            parts.length !== 2 ||
+        if (parts.length !== 2 ||
             parts[0].toLowerCase() !== "bearer" ||
-            !parts[1]
-        ) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid authorization format"
-            });
+            !parts[1]) {
+            throw new HttpError(
+                401,
+                "Invalid authorization format",
+                "INVALID_AUTHORIZATION"
+            );
         }
 
-        const token = parts[1];
-
         if (!process.env.JWT_SECRET) {
-            throw new Error("JWT_SECRET is not configured");
+            throw new HttpError(
+                503,
+                "Authentication is not configured",
+                "AUTH_NOT_CONFIGURED"
+            );
         }
 
         const decoded = jwt.verify(
-            token,
+            parts[1],
             process.env.JWT_SECRET,
-            {
-                algorithms: ["HS256"]
-            }
+            { algorithms: ["HS256"] }
         );
 
-
-        if (
+        if (!decoded || typeof decoded !== "object" ||
             typeof decoded.userId !== "string" ||
             !mongoose.isObjectIdOrHexString(decoded.userId) ||
-            !Number.isFinite(decoded.exp)
-        ) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid token payload"
-            });
+            !Number.isFinite(decoded.exp)) {
+            throw new HttpError(401, "Invalid token payload", "INVALID_TOKEN");
         }
+
         const user = await User.findById(decoded.userId)
             .select("_id name email role");
-
         if (!user) {
-            return res.status(401).json({
-                success: false,
-                message: "User account not found"
-            });
+            throw new HttpError(401, "User account not found", "USER_NOT_FOUND");
         }
-
 
         if (!["STAFF", "MANAGER"].includes(user.role)) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid user role"
-            });
+            throw new HttpError(401, "Invalid user role", "INVALID_USER_ROLE");
         }
-
 
         req.user = {
             _id: user._id,
@@ -76,36 +62,21 @@ const authMiddleware = async (req, res, next) => {
             email: user.email,
             role: user.role
         };
-        next();
-
+        return next();
     } catch (error) {
-
         if (error.name === "TokenExpiredError") {
-            return res.status(401).json({
-                success: false,
-                message: "Token has expired"
-            });
+            return next(new HttpError(401, "Token has expired", "TOKEN_EXPIRED"));
         }
 
-        if (
-            error.name === "JsonWebTokenError" ||
-            error.name === "NotBeforeError"
-        ) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid token"
-            });
+        if (error.name === "JsonWebTokenError" ||
+            error.name === "NotBeforeError") {
+            return next(new HttpError(401, "Invalid token", "INVALID_TOKEN"));
         }
 
-        console.error(
-            "Authentication failed:",
-            error.message
-        );
-
-        return res.status(500).json({
-            success: false,
-            message: "Authentication failed"
-        });
+        if (!(error instanceof HttpError)) {
+            console.error("Authentication failed:", error.name || "Error");
+        }
+        return next(error);
     }
 };
 
