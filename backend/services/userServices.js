@@ -86,4 +86,19 @@ const loginUser = async (email, password) => {
     };
 };
 
-module.exports = { registerUser, loginUser };
+const listStaff = ({ namePrefix, limit, after }) => {
+    const filter = { role: "STAFF" };
+    if (namePrefix) {
+        const literal = namePrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        filter.name = { $regex: new RegExp("^" + literal, "i") };
+    }
+    if (after) filter._id = { $gt: after };
+
+    return User.find(filter)
+        .select({ _id: 1, name: 1 })
+        .sort({ _id: 1 })
+        .limit(limit)
+        .lean();
+};
+
+module.exports = { registerUser, loginUser, listStaff };
