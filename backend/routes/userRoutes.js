@@ -5,7 +5,7 @@ const loginUser = require("../controllers/loginUserController");
 const getCurrentUser = require("../controllers/getCurrentUserController");
 
 const authMiddleware = require("../middleware/authMiddleware");
-const authorizeRoles = require("../middleware/roleMiddleware");
+
 
 const router = express.Router();
 

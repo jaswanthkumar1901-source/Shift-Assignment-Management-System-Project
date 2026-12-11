@@ -121,6 +121,15 @@ const runTests = async () => {
         assert.equal(user.role, "STAFF");
     });
 
+    await test("T15: User name shorter than minimum", async () => {
+        const user = new User({
+            ...userData,
+            name: "A"
+        });
+
+        await expectValidationError(user, "name");
+    });
+
     // SHIFT MODEL TESTS
 
     console.log("\n--- SHIFT MODEL TESTS ---");
@@ -155,6 +164,15 @@ const runTests = async () => {
         });
 
         await expectValidationError(shift, "createdBy");
+    });
+
+    await test("T16: Shift name shorter than minimum", async () => {
+        const shift = new Shift({
+            ...shiftData,
+            shiftName: "A"
+        });
+
+        await expectValidationError(shift, "shiftName");
     });
 
     // ASSIGNMENT MODEL TESTS

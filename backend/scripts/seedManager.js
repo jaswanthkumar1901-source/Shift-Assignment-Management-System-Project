@@ -6,11 +6,22 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/user");
 const connectDB = require("../config/db");
 
+const safeSeedErrors = new Set([
+    "Manager credentials are not configured",
+    "Invalid manager name",
+    "Invalid manager email",
+    "Invalid manager password length",
+    "Email is already associated with a staff account"
+]);
+
 const seedManager = async () => {
+    let managerEmail;
+
     try {
         const name = process.env.MANAGER_NAME?.trim();
         const email = process.env.MANAGER_EMAIL
             ?.trim().toLowerCase();
+        managerEmail = email;
         const password = process.env.MANAGER_PASSWORD;
 
         if (!name || !email || !password) {
@@ -53,7 +64,7 @@ const seedManager = async () => {
         }
         const passwordHash = await bcrypt.hash(password, 12);
 
-        const manager = await User.create({
+        await User.create({
             name,
             email,
             passwordHash,
@@ -61,17 +72,21 @@ const seedManager = async () => {
         });
 
         console.log("Manager account created successfully");
-        console.log({
-            id: manager._id.toString(),
-            name: manager.name,
-            email: manager.email,
-            role: manager.role
-        });
 
     } catch (error) {
-        console.error("Manager initialization failed:", error.message);
-        process.exitCode = 1;
+        if (error.code === 11000 && managerEmail) {
+            const existingUser = await User.findOne({ email: managerEmail }).catch(() => null);
+            if (existingUser?.role === "MANAGER") {
+                console.log("Manager account already exists");
+                return;
+            }
+        }
 
+        console.error(
+            "Manager initialization failed:",
+            safeSeedErrors.has(error.message) ? error.message : error.name || "Error"
+        );
+        process.exitCode = 1;
     } finally {
         await mongoose.disconnect();
     }
