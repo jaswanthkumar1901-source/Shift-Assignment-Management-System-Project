@@ -16,6 +16,7 @@ const getDatabaseName = (uri) =>
     decodeURIComponent(new URL(uri).pathname.replace(/^\/+/, "").split("/")[0]);
 
 test("isolated API integration and transaction safety", { skip: skipReason }, async (t) => {
+    process.env.REGISTER_RATE_LIMIT_MAX = "10";
     const app = require("../../app");
     const User = require("../../models/user");
     const Shift = require("../../models/shift");
@@ -267,6 +268,16 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
             token: managerToken
         })).body.count, 6);
 
+        assert.equal((await request(`/api/shifts/${shiftA.body.shift._id}`, {
+            token: managerToken
+        })).body.shift._id, shiftA.body.shift._id);
+        for (const method of ["PATCH", "DELETE"]) {
+            assert.equal((await request(`/api/shifts/${shiftA.body.shift._id}`, {
+                method,
+                token: staffToken
+            })).status, 403);
+        }
+
         const invalidPatch = await request(`/api/shifts/${shiftA.body.shift._id}`, {
             method: "PATCH",
             token: managerToken,
@@ -443,11 +454,12 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
                 assign(staffTwoRegistration.body.user._id, shiftA.body.shift._id),
                 assign(staffTwoRegistration.body.user._id, shiftB.body.shift._id)
             ]);
-            assert.ok(concurrentAssignments.filter(result => result.status === 201).length <= 1);
+            assert.deepEqual(concurrentAssignments.map(result => result.status).sort(), [201, 409]);
+            assert.equal(concurrentAssignments.find(result => result.status === 409).body.code, "ASSIGNMENT_OVERLAP");
             const concurrentStored = await Assignment.find({
                 staffId: staffTwoRegistration.body.user._id
             }).lean();
-            assert.ok(concurrentStored.length <= 1);
+            assert.equal(concurrentStored.length, 1);
             const staffOneAssignmentsAfterConcurrentWrite = await request(
                 "/api/assignments/my",
                 { token: staffToken }
@@ -498,9 +510,15 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
                     );
                 }
             }
-            assert.ok(assignmentVsUpdate.every(result =>
-                [201, 200, 409, 503].includes(result.status)
-            ));
+            const [assignmentResult, updateResult] = assignmentVsUpdate;
+            if (assignmentResult.status === 201) {
+                assert.equal(updateResult.status, 409);
+                assert.equal(updateResult.body.code, "SHIFT_ASSIGNMENT_OVERLAP");
+            } else {
+                assert.equal(updateResult.status, 200);
+                assert.equal(assignmentResult.status, 409);
+                assert.equal(assignmentResult.body.code, "ASSIGNMENT_OVERLAP");
+            }
 
             assert.equal((await request(`/api/assignments/${adjacentAssignment.body.assignment._id}`, {
                 method: "DELETE",

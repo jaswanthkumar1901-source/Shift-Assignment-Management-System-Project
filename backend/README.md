@@ -54,14 +54,39 @@ Content-Type: application/json
 {"email":"alex@example.com","password":"a-long-password"}
 ```
 
-Use the returned token as `Authorization: Bearer <token>`. `GET /api/auth/me` returns the authenticated profile. Login is limited to 10 attempts per client IP per 15-minute window in each application process. This in-memory limit is not shared across multiple instances; use a shared store if deploying multiple API replicas.
+Use the returned token as `Authorization: Bearer <token>`. `GET /api/auth/me` returns the authenticated profile.
+
+## Rate limiting
+
+| Traffic | Default | Configuration |
+|---|---|---|
+| Login | 5 failed or in-flight attempts per 15 minutes per IP | `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MS` |
+| Registration | 5 requests per hour per IP | `REGISTER_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_WINDOW_MS` |
+| Protected endpoints | 120 requests per minute per verified JWT user ID | `USER_RATE_LIMIT_MAX`, `USER_RATE_LIMIT_WINDOW_MS` |
+| Rejected authentication and unmatched API routes | 60 requests per minute per IP | `PUBLIC_RATE_LIMIT_MAX`, `PUBLIC_RATE_LIMIT_WINDOW_MS` |
+
+Limits are positive integers. Window values are in milliseconds. IPv4-mapped IPv6 addresses share their IPv4 bucket, and native IPv6 clients share a bucket within each /64. Login reserves a slot before parsing the request body. Client error responses and unfinished requests keep that slot until expiry. Successful responses and server errors release the slot. Registration counts all requests, including malformed requests and successful registrations. Protected requests share a user budget across endpoints, independent of the caller's IP, after signature and claim validation and before the user lookup. Authorization still uses the role read from MongoDB. CORS preflights and the liveness endpoint are outside these quotas.
+
+Each policy uses a process-local fixed window and retains at most `RATE_LIMIT_MAX_KEYS` active keys (default 10,000 per policy). Expired entries are pruned as requests arrive. At capacity, new keys get a temporary 503 with `Retry-After`; active keys continue to use their own quotas. A process restart clears its counters. This mode supports one API process, including local development, and requires no Redis. Before running multiple processes or containers, use a shared atomic store with expiry and explicit outage handling, or enforce equivalent shared limits at a trusted gateway. Set and monitor an edge request budget for distributed credential stuffing and tune limits against observed traffic, including shared NATs and dashboard bursts.
+
+Leave `TRUST_PROXY_CIDRS` unset for direct connections. Behind a reverse proxy, supply a comma-separated list of its actual source addresses or narrow CIDRs. Restrict backend ingress to the trusted proxies and have the edge overwrite forwarded headers from clients. Test the full request path before deploying. [Express proxy configuration](https://expressjs.com/en/guide/behind-proxies/)
+
+```http
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json
+Retry-After: 120
+
+{"success":false,"message":"Too many requests. Try again later.","code":"LOGIN_RATE_LIMITED"}
+```
+
+`Retry-After` is in seconds and exposed to allowlisted browser origins. Clients should wait before retrying and avoid automatically retrying login or registration in a loop.
 
 ## API endpoints
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/health` | Public | Liveness response |
-| POST | `/api/auth/register` | Public | Register STAFF |
+| POST | `/api/auth/register` | Public, rate-limited | Register STAFF |
 | POST | `/api/auth/login` | Public, rate-limited | Issue JWT |
 | GET | `/api/auth/me` | STAFF, MANAGER | Current profile |
 | POST | `/api/shifts` | MANAGER | Create shift |
@@ -107,7 +132,7 @@ Content-Type: application/json
 {"staffId":"<staff-object-id>","shiftId":"<shift-object-id>"}
 ```
 
-Successful responses use `{"success":true,...}`. List responses include `count` and an array named `shifts` or `assignments`. Errors use `{"success":false,"message":"...","code":"..."}`. Common statuses include 400 (invalid payload/ID), 401 (missing/invalid/expired token), 403 (wrong role), 404 (missing resource), 409 (duplicate or overlapping assignment; or shift has assignments), 413 (request too large), 429 (login rate limit), and 503 (transactions unavailable or transient transaction failure).
+Successful responses use `{"success":true,...}`. List responses include `count` and an array named `shifts` or `assignments`. Errors use `{"success":false,"message":"...","code":"..."}`. Common statuses include 400 (invalid payload/ID), 401 (missing/invalid/expired token), 403 (wrong role), 404 (missing resource), 409 (duplicate or overlapping assignment; or shift has assignments), 413 (request too large), 429 (rate limit exceeded), and 503 (temporary limiter capacity, transactions unavailable, or transient transaction failure).
 
 Shift deletion is deliberately restrictive: a shift with one or more assignments is not cascaded or deleted and returns `409 SHIFT_HAS_ASSIGNMENTS`. Remove its assignments first.
 
@@ -128,11 +153,11 @@ npm run test:integration
 
 `npm test` runs unit/integration tests and the isolated model validation script. Integration tests skip unless `TEST_MONGO_URI` points to a separate database whose name contains `test` and differs from the configured application database. The tests create uniquely named fixture accounts/shifts and remove only those fixture records. Use a replica-set or sharded test deployment to exercise successful transactional mutations and concurrency tests. Against standalone MongoDB, the suite verifies controlled 503 responses instead.
 
-`test:models` only reads declared collection indexes. It does not call `Model.init()` or create indexes.
+`test:models` reads declared collection indexes. Run it with `MONGO_URI` pointing to a separate test database whose indexes have already been initialized. Run `npm audit` to check the installed dependency versions. Unit rate-limit tests bind only to loopback and use mock time for window expiry.
 
 ## MongoDB Atlas deployment
 
-Do not use the local URI for a cloud deployment. Create an Atlas database user with only the required database permissions, allowlist the deployment network, and set `MONGO_URI` in the deployment secret store to the Atlas SRV URI. Do not put credentials in source control or in frontend configuration. Atlas replica sets support the transactions required by this API; verify the deployment's topology and run the integration/concurrency tests against a separate Atlas test database before production rollout.
+Do not use the local URI for a cloud deployment. Create an Atlas database user with only the required database permissions, allowlist the deployment network, and set `MONGO_URI` in the deployment secret store to the Atlas SRV URI. Do not put credentials in source control or in frontend configuration. Atlas replica sets support the transactions required by this API; verify the deployment's topology and run the integration/concurrency tests against a separate Atlas test database before production rollout. Include simultaneous assignment and shift updates, failover behavior, and the index check on the test deployment. [MongoDB transaction deployment requirements](https://www.mongodb.com/docs/manual/core/transactions-production-consideration/)
 
 The backend does not migrate data or automatically switch to Atlas. Existing local records remain untouched by the application startup.
 

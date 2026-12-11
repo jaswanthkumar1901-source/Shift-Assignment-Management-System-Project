@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("../models/user");
 const HttpError = require("../utils/httpError");
+const { publicRateLimit, userRateLimit } = require("./loginRateLimit");
 
 const authMiddleware = async (req, res, next) => {
     try {
@@ -46,35 +47,41 @@ const authMiddleware = async (req, res, next) => {
             throw new HttpError(401, "Invalid token payload", "INVALID_TOKEN");
         }
 
-        const user = await User.findById(decoded.userId)
-            .select("_id name email role");
-        if (!user) {
-            throw new HttpError(401, "User account not found", "USER_NOT_FOUND");
-        }
+        req.verifiedUserId = decoded.userId.toLowerCase();
+        return await userRateLimit(req, res, async () => {
+            const user = await User.findById(req.verifiedUserId)
+                .select("_id name email role");
+            if (!user) {
+                throw new HttpError(401, "User account not found", "USER_NOT_FOUND");
+            }
 
-        if (!["STAFF", "MANAGER"].includes(user.role)) {
-            throw new HttpError(401, "Invalid user role", "INVALID_USER_ROLE");
-        }
+            if (!["STAFF", "MANAGER"].includes(user.role)) {
+                throw new HttpError(401, "Invalid user role", "INVALID_USER_ROLE");
+            }
 
-        req.user = {
-            _id: user._id,
-            name: user.name,
-            email: user.email,
-            role: user.role
-        };
-        return next();
+            req.user = {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role
+            };
+            return next();
+        });
     } catch (error) {
         if (error.name === "TokenExpiredError") {
-            return next(new HttpError(401, "Token has expired", "TOKEN_EXPIRED"));
+            return publicRateLimit(req, res, () => next(new HttpError(401, "Token has expired", "TOKEN_EXPIRED")));
         }
 
         if (error.name === "JsonWebTokenError" ||
             error.name === "NotBeforeError") {
-            return next(new HttpError(401, "Invalid token", "INVALID_TOKEN"));
+            return publicRateLimit(req, res, () => next(new HttpError(401, "Invalid token", "INVALID_TOKEN")));
         }
 
         if (!(error instanceof HttpError)) {
             console.error("Authentication failed:", error.name || "Error");
+        }
+        if (error.statusCode === 401) {
+            return publicRateLimit(req, res, () => next(error));
         }
         return next(error);
     }
