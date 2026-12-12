@@ -8,7 +8,8 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const testMongoUri = process.env.TEST_MONGO_URI;
-const skipReason = testMongoUri
+const requireReplicaSet = process.env.REQUIRE_TEST_REPLICA_SET === "1";
+const skipReason = testMongoUri || requireReplicaSet
     ? false
     : "Set TEST_MONGO_URI to a separate database whose name contains 'test'";
 
@@ -16,6 +17,7 @@ const getDatabaseName = (uri) =>
     decodeURIComponent(new URL(uri).pathname.replace(/^\/+/, "").split("/")[0]);
 
 test("isolated API integration and transaction safety", { skip: skipReason }, async (t) => {
+    assert.ok(testMongoUri, "TEST_MONGO_URI is required for replica-set integration tests");
     process.env.REGISTER_RATE_LIMIT_MAX = "10";
     const app = require("../../app");
     const User = require("../../models/user");
@@ -50,7 +52,12 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
             "LoadBalanced"
         ].includes(topology);
 
-        server = app.listen(0);
+        if (requireReplicaSet) {
+            assert.equal(topology, "ReplicaSetWithPrimary", "CI requires a replica set with a primary");
+        }
+        await Promise.all([User.init(), Shift.init(), Assignment.init()]);
+
+        server = app.listen(0, "127.0.0.1");
         await new Promise((resolve, reject) => {
             server.once("listening", resolve);
             server.once("error", reject);
@@ -99,8 +106,9 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
         const suffix = crypto.randomUUID();
         const managerEmail = `manager-${suffix}@example.test`;
         const password = "Isolated-Test-Password-42";
+        const lookupPrefix = `Picker [${suffix}]`;
         const manager = await User.create({
-            name: "Test Manager",
+            name: `${lookupPrefix} Manager`,
             email: managerEmail,
             passwordHash: await bcrypt.hash(password, 10),
             role: "MANAGER"
@@ -185,6 +193,69 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
         );
         assert.equal((await request("/api/auth/me", { token: expiredToken })).status, 401);
 
+        await t.test("staff lookup requires MANAGER authorization", async () => {
+            const anonymous = await request("/api/auth/staff");
+            assert.equal(anonymous.status, 401);
+            assert.equal(anonymous.body.code, "TOKEN_REQUIRED");
+
+            const staffRequest = await request("/api/auth/staff", { token: staffToken });
+            assert.equal(staffRequest.status, 403);
+            assert.equal(staffRequest.body.code, "INSUFFICIENT_PERMISSIONS");
+        });
+
+        await t.test("staff lookup filters by role and literal name, paginates, and returns only IDs and names", async () => {
+            const expected = [];
+            for (const label of ["First", "Second"]) {
+                const _id = new mongoose.Types.ObjectId();
+                const name = `${lookupPrefix} ${label}`;
+                userIds.push(_id);
+                await User.create({
+                    _id,
+                    name,
+                    email: `${label.toLowerCase()}-lookup-${suffix}@example.test`,
+                    passwordHash: manager.passwordHash,
+                    role: "STAFF"
+                });
+                expected.push({ _id: String(_id), name });
+            }
+
+            const params = new URLSearchParams({
+                search: lookupPrefix.toUpperCase(),
+                limit: "1"
+            });
+            const first = await request(`/api/auth/staff?${params}`, { token: managerToken });
+            assert.equal(first.status, 200);
+            assert.deepEqual(first.body, {
+                success: true, count: 1, staff: [expected[0]], nextCursor: expected[0]._id
+            });
+
+            params.set("after", first.body.nextCursor);
+            const second = await request(`/api/auth/staff?${params}`, { token: managerToken });
+            assert.equal(second.status, 200);
+            assert.deepEqual(second.body, {
+                success: true, count: 1, staff: [expected[1]], nextCursor: null
+            });
+
+            params.delete("after");
+            params.set("search", `.*${lookupPrefix}`);
+            const empty = await request(`/api/auth/staff?${params}`, { token: managerToken });
+            assert.equal(empty.status, 200);
+            assert.deepEqual(empty.body, {
+                success: true, count: 0, staff: [], nextCursor: null
+            });
+        });
+
+        await t.test("staff lookup rejects invalid query parameters", async () => {
+            for (const query of [
+                "limit=0", "limit=51", "limit=1&limit=2", "search=%20",
+                "search=one&search=two", "search=" + "x".repeat(101), "after=bad", "role=MANAGER"
+            ]) {
+                const result = await request(`/api/auth/staff?${query}`, { token: managerToken });
+                assert.equal(result.status, 400, query);
+                assert.equal(result.body.code, "INVALID_STAFF_QUERY");
+            }
+        });
+
         const shiftPayload = (shiftName, startTime, endTime) => ({
             shiftName,
             startTime,
@@ -255,6 +326,36 @@ test("isolated API integration and transaction safety", { skip: skipReason }, as
         for (const result of [shiftA, shiftB, shiftC, shiftD, shiftE, shiftF]) {
             assert.equal(result.status, 201);
         }
+
+        await t.test("transaction rolls back acknowledged writes on failure", {
+            skip: !supportsTransactions
+        }, async () => {
+            const { runInTransaction } = require("../../services/transactionService");
+            const failure = new Error("Intentional transaction failure");
+            const shiftId = shiftA.body.shift._id;
+            const staffId = staffRegistration.body.user._id;
+            const previousShift = await Shift.findById(shiftId).lean();
+            const previousStaff = await User.findById(staffId).lean();
+
+            await assert.rejects(runInTransaction(async session => {
+                const shiftWrite = await Shift.updateOne(
+                    { _id: shiftId }, { $inc: { assignmentVersion: 1 } }, { session }
+                );
+                const staffWrite = await User.updateOne(
+                    { _id: staffId }, { $inc: { assignmentVersion: 1 } }, { session }
+                );
+                assert.equal(shiftWrite.modifiedCount, 1);
+                assert.equal(staffWrite.modifiedCount, 1);
+                const shiftInTransaction = await Shift.findById(shiftId).session(session).lean();
+                const staffInTransaction = await User.findById(staffId).session(session).lean();
+                assert.equal(shiftInTransaction.assignmentVersion, previousShift.assignmentVersion + 1);
+                assert.equal(staffInTransaction.assignmentVersion, previousStaff.assignmentVersion + 1);
+                throw failure;
+            }), error => error === failure);
+
+            assert.deepEqual(await Shift.findById(shiftId).lean(), previousShift);
+            assert.deepEqual(await User.findById(staffId).lean(), previousStaff);
+        });
 
         assert.equal((await request("/api/shifts", { token: staffToken })).status, 403);
         assert.equal((await request("/api/shifts")).status, 401);

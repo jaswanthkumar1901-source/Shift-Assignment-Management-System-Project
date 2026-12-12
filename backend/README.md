@@ -89,6 +89,7 @@ Retry-After: 120
 | POST | `/api/auth/register` | Public, rate-limited | Register STAFF |
 | POST | `/api/auth/login` | Public, rate-limited | Issue JWT |
 | GET | `/api/auth/me` | STAFF, MANAGER | Current profile |
+| GET | `/api/auth/staff` | MANAGER | Look up STAFF for an assignment |
 | POST | `/api/shifts` | MANAGER | Create shift |
 | GET | `/api/shifts` | MANAGER | List shifts, ordered by start time |
 | GET | `/api/shifts/:id` | MANAGER | Read a shift |
@@ -99,6 +100,32 @@ Retry-After: 120
 | GET | `/api/assignments/:id` | MANAGER | Read an assignment |
 | GET | `/api/assignments/my` | STAFF | List only the caller's assignments |
 | DELETE | `/api/assignments/:id` | MANAGER | Remove an assignment |
+
+### Manager STAFF lookup
+
+Use `GET /api/auth/staff` with a MANAGER bearer token. Results include eligible STAFF accounts regardless of whether they already have an assignment. Each entry contains only `_id` and `name`.
+
+| Query parameter | Behavior |
+|---|---|
+| `search` | Optional, case-insensitive literal name prefix. If supplied, the trimmed value must contain 1–100 characters. |
+| `limit` | Optional integer from 1 to 50. Defaults to 20. |
+| `after` | Optional ObjectId cursor from `nextCursor`; continue with the same search. Results are ordered by ascending `_id`. |
+
+```http
+GET /api/auth/staff?search=Alex&limit=20
+Authorization: Bearer <manager-token>
+```
+
+```json
+{
+  "success": true,
+  "count": 1,
+  "staff": [{"_id": "507f1f77bcf86cd799439011", "name": "Alex Staff"}],
+  "nextCursor": null
+}
+```
+
+`count` is the number of entries on the page. A null `nextCursor` marks the last page. No matches returns HTTP 200 with `count: 0`, an empty `staff` array and a null cursor. Invalid, unknown or repeated query parameters return 400 `INVALID_STAFF_QUERY`. Missing or invalid credentials return 401, and an authenticated STAFF user receives 403. The route uses the normal authenticated API rate limit.
 
 ### Request examples
 
@@ -154,6 +181,12 @@ npm run test:integration
 `npm test` runs unit/integration tests and the isolated model validation script. Integration tests skip unless `TEST_MONGO_URI` points to a separate database whose name contains `test` and differs from the configured application database. The tests create uniquely named fixture accounts/shifts and remove only those fixture records. Use a replica-set or sharded test deployment to exercise successful transactional mutations and concurrency tests. Against standalone MongoDB, the suite verifies controlled 503 responses instead.
 
 `test:models` reads declared collection indexes. Run it with `MONGO_URI` pointing to a separate test database whose indexes have already been initialized. Run `npm audit` to check the installed dependency versions. Unit rate-limit tests bind only to loopback and use mock time for window expiry.
+
+### GitHub Actions
+
+The existing unit and in-memory model validation job runs with Node.js 24 and `npm ci`. A separate job starts a disposable MongoDB 8.0 single-node replica set on the runner's loopback interface. It requires an elected primary and uses `shift_ci_test` for all fixtures and index checks. The integration step uses a different, unused database name for its application URI guard. The job uses a test-only JWT signing value and no Atlas credentials.
+
+The API suite initializes model indexes, exercises lookup access and paging, and checks that both acknowledged writes are rolled back when a transaction callback throws. The index check then reads the persisted test indexes. MongoDB startup, integration or index verification failures fail the job. The workflow requests only `contents: read`. To reproduce locally, point `TEST_MONGO_URI` to a dedicated test database on a replica set, set a test-only `JWT_SECRET`, and set `REQUIRE_TEST_REPLICA_SET=1` before running `npm run test:integration`. Missing test configuration or a non-replica-set topology fails in that mode.
 
 ## MongoDB Atlas deployment
 
