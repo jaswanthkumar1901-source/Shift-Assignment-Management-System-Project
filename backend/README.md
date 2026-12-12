@@ -30,7 +30,7 @@ Set manager seed variables in the local `.env`, then run:
 npm run seed:manager
 ```
 
-The command is idempotent for an existing manager email. If that email belongs to a STAFF account, seeding stops rather than changing the account's role.
+Starting the server does not seed a manager. Run the seed command with the same MongoDB configuration as the running API. The command is idempotent for an existing manager email and preserves its stored password even if the environment value changes. If that email belongs to a STAFF account, seeding stops rather than changing the account's role.
 
 ## Authentication
 
@@ -169,28 +169,17 @@ Assignment creation/removal and shift update/deletion use MongoDB transactions. 
 
 MongoDB standalone servers do not support transactions. On such a server, transaction-required writes fail closed with `503 TRANSACTIONS_REQUIRED`; they do not fall back to unsafe non-transactional writes. Shift creation and read endpoints do not require transactions.
 
-## Tests
+## Maintenance checks
 
 ```powershell
-npm test
-npm run test:unit
-npm run test:models
-npm run test:integration
+npm run db:verify-indexes
 ```
 
-`npm test` runs unit/integration tests and the isolated model validation script. Integration tests skip unless `TEST_MONGO_URI` points to a separate database whose name contains `test` and differs from the configured application database. The tests create uniquely named fixture accounts/shifts and remove only those fixture records. Use a replica-set or sharded test deployment to exercise successful transactional mutations and concurrency tests. Against standalone MongoDB, the suite verifies controlled 503 responses instead.
-
-`test:models` reads declared collection indexes. Run it with `MONGO_URI` pointing to a separate test database whose indexes have already been initialized. Run `npm audit` to check the installed dependency versions. Unit rate-limit tests bind only to loopback and use mock time for window expiry.
-
-### GitHub Actions
-
-The existing unit and in-memory model validation job runs with Node.js 24 and `npm ci`. A separate job starts a disposable MongoDB 8.0 single-node replica set on the runner's loopback interface. It requires an elected primary and uses `shift_ci_test` for all fixtures and index checks. The integration step uses a different, unused database name for its application URI guard. The job uses a test-only JWT signing value and no Atlas credentials.
-
-The API suite initializes model indexes, exercises lookup access and paging, and checks that both acknowledged writes are rolled back when a transaction callback throws. The index check then reads the persisted test indexes. MongoDB startup, integration or index verification failures fail the job. The workflow requests only `contents: read`. To reproduce locally, point `TEST_MONGO_URI` to a dedicated test database on a replica set, set a test-only `JWT_SECRET`, and set `REQUIRE_TEST_REPLICA_SET=1` before running `npm run test:integration`. Missing test configuration or a non-replica-set topology fails in that mode.
+Run the index check with `MONGO_URI` set to the deployment or isolated database you intend to verify. GitHub Actions checks backend JavaScript syntax and runs frontend lint and build with locked dependencies.
 
 ## MongoDB Atlas deployment
 
-Do not use the local URI for a cloud deployment. Create an Atlas database user with only the required database permissions, allowlist the deployment network, and set `MONGO_URI` in the deployment secret store to the Atlas SRV URI. Do not put credentials in source control or in frontend configuration. Atlas replica sets support the transactions required by this API; verify the deployment's topology and run the integration/concurrency tests against a separate Atlas test database before production rollout. Include simultaneous assignment and shift updates, failover behavior, and the index check on the test deployment. [MongoDB transaction deployment requirements](https://www.mongodb.com/docs/manual/core/transactions-production-consideration/)
+Do not use the local URI for a cloud deployment. Create an Atlas database user with only the required database permissions, allowlist the deployment network, and set `MONGO_URI` in the deployment secret store to the Atlas SRV URI. Do not put credentials in source control or in frontend configuration. Atlas replica sets support the transactions required by this API; verify the deployment's topology and verify scheduling and concurrent writes against a separate Atlas test database before production rollout. Include simultaneous assignment and shift updates, failover behavior, and the index check on the test deployment. [MongoDB transaction deployment requirements](https://www.mongodb.com/docs/manual/core/transactions-production-consideration/)
 
 The backend does not migrate data or automatically switch to Atlas. Existing local records remain untouched by the application startup.
 

@@ -16,11 +16,15 @@ function Home() {
 }
 function Protected({ role }) {
   const { user, pending } = useAuth();
-  if (pending) return <p role="status">Validating session…</p>;
-  if (!user) return <Navigate to="/login" replace />;
-  if (role && user.role !== role) return <Navigate to="/forbidden" replace />;
+  if (pending) 
+    return <p role="status">Validating session…</p>;
+  if (!user) 
+    return <Navigate to="/login" replace />;
+  if (role && user.role !== role) 
+    return <Navigate to="/forbidden" replace />;
   return <Outlet />;
 }
+
 function Profile() {
   const { user, logout } = useAuth();
   return <><Heading title="Profile" /><section className="panel detail"><dl>

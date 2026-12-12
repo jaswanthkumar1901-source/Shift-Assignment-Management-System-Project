@@ -37,7 +37,6 @@ npm.cmd run dev
 ```powershell
 npm.cmd run lint
 npm.cmd run build
-npm.cmd test
 ```
 
-Frontend tests use mocked HTTP responses. A real backend smoke test should use isolated fixtures with manager and staff test accounts and a transaction-capable test database.
+For browser checks involving writes, use dedicated manager and staff accounts on a disposable MongoDB replica set.
