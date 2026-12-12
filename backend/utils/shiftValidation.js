@@ -64,11 +64,7 @@ const parseIsoDateTime = (value) => {
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const intervalsOverlap = (existingStart, existingEnd, proposedStart, proposedEnd) =>
-    existingStart < proposedEnd && existingEnd > proposedStart;
-
 module.exports = {
     isValidShiftName,
-    parseIsoDateTime,
-    intervalsOverlap
+    parseIsoDateTime
 };
