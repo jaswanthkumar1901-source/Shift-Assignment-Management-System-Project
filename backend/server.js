@@ -1,25 +1,32 @@
-const express = require("express");
 const dotenv = require("dotenv");
-const mongoose=require("mongoose");
 
-const connectdb=require("./config/db.js");
 dotenv.config();
 
-const app = express();
-
-app.use(express.json());
-
-app.get("/health", (req, res) => {
-    res.status(200).send("Server is up and running healthy");
-});
+const connectDB = require("./config/db.js");
+const validateEnvironment = require("./config/env.js");
 
 const PORT = process.env.PORT || 3000;
-const startserver = async () =>{
-    await connectdb();
-    app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-    console.log(`http://localhost:${PORT}`);
-});
+
+const startServer = async () => {
+    try {
+        validateEnvironment();
+        const app = require("./app.js");
+        await connectDB();
+
+        return app.listen(PORT, () => {
+            console.log(`Server is running on port ${PORT}`);
+        });
+    } catch (error) {
+        console.error(
+            "Backend startup failed:",
+            error.safeToLog ? error.message : error.name
+        );
+        process.exitCode = 1;
+    }
+};
+
+if (require.main === module) {
+    startServer();
 }
 
-startserver();
+module.exports = startServer;
