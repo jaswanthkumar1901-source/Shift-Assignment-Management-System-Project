@@ -60,13 +60,7 @@ export async function apiRequest(endpoint, { method = "GET", body, token, signal
   } catch (error) {
     if (error.name === "AbortError") throw error;
     throw new ApiError(
-<<<<<<< Updated upstream
       "Unable to read a response from the API. Check your connection or contact support.",
-=======
-      navigator.onLine === false
-        ? "You’re offline. Reconnect and try again."
-        : "The browser couldn’t read a response from the API. Try again. If it continues, contact support.",
->>>>>>> Stashed changes
       undefined, "NETWORK_ERROR"
     );
   }
