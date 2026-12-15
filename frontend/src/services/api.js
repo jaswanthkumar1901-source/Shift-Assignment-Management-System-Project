@@ -54,7 +54,13 @@ export async function apiRequest(endpoint, { method = "GET", body, token, signal
       ? (Object.hasOwn(conflicts, code) ? conflicts[code] : data.message)
       : defaults[response.status] ?? "The request could not be completed.";
     const seconds = /^\d+$/.test(retryAfter ?? "") ? Number(retryAfter) : null;
-    throw new ApiError(seconds ? `${message} Try again in ${seconds} seconds.` : message,
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    const duration = [
+      minutes && `${minutes} minute${minutes === 1 ? "" : "s"}`,
+      remainingSeconds && `${remainingSeconds} second${remainingSeconds === 1 ? "" : "s"}`,
+    ].filter(Boolean).join(" ");
+    throw new ApiError(duration ? `${message} Try again in ${duration}.` : message,
       response.status, code, retryAfter);
   }
   if (data === undefined) throw new ApiError("The server returned an invalid response.");
