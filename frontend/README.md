@@ -42,8 +42,16 @@ npm.cmd run build
 For browser checks involving writes, use dedicated manager and staff accounts on a disposable MongoDB replica set.
 
 
+<<<<<<< Updated upstream
 ## Production deployment
 
 Set the Vercel production branch to main, the root directory to frontend, and the framework to Vite. Install with npm ci, build with npm run build, and publish dist. Set the Production VITE_API_BASE_URL to the public HTTPS Render service origin and redeploy so Vite includes it in the bundle.
 
 Set the Render branch to main and its root directory to backend. Use npm ci to build, npm start to launch, and /health for the health check. Configure FRONTEND_URL to the exact Vercel production origin, or include that origin in FRONTEND_ORIGIN if it is set. A 204 login preflight must also include Access-Control-Allow-Origin matching the browser origin. Check the same header on the login POST response.
+=======
+## Dashboard and account settings
+
+The manager and staff dashboards include weekly roster views, with dedicated calendar routes for each role. Weeks start Monday in the browser timezone. Overnight assignments appear on each affected date, and visible segments are clipped to local day boundaries.
+
+Account settings let users update a display name and optional phone and change their password. Choose Light, Dark or System under Appearance in the account menu. Theme preferences are stored in the browser. The JWT remains in memory, and a protected deep link opened after a refresh resumes after sign-in. Deploy the backend account endpoints before publishing this frontend.
+>>>>>>> Stashed changes

@@ -1,7 +1,11 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import AuthProvider from "./context/AuthProvider";
+import ThemeProvider from "./context/ThemeProvider";
+import AccountSettings from "./pages/AccountSettings";
+import CalendarPage from "./pages/CalendarPage";
 import { useAuth } from "./context/session";
 import Layout from "./components/Layout";
+import { WorkspaceLoading } from "./components/Brand";
 import { ActionLink, Heading } from "./components/UI";
 import StaffPicker from "./components/StaffPicker";
 import AuthPage from "./pages/AuthPage";
@@ -16,20 +20,18 @@ function Home() {
 }
 function Protected({ role }) {
   const { user, pending } = useAuth();
-  if (pending) 
-    return <p role="status">Validating session…</p>;
-  if (!user) 
-    return <Navigate to="/login" replace />;
-  if (role && user.role !== role) 
-    return <Navigate to="/forbidden" replace />;
+  const location = useLocation();
+  if (pending) return <WorkspaceLoading />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  if (role && user.role !== role) return <Navigate to="/forbidden" replace />;
   return <Outlet />;
 }
 
 function Profile() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   return <><Heading title="Profile" /><section className="panel detail"><dl>
-    <dt>Name</dt><dd>{user.name}</dd><dt>Email</dt><dd>{user.email}</dd><dt>Role</dt><dd>{user.role}</dd>
-  </dl><button onClick={logout}>Sign out</button></section></>;
+    <dt>Name</dt><dd>{user.name}</dd><dt>Email</dt><dd>{user.email}</dd><dt>Phone</dt><dd>{user.phone || "Not provided"}</dd><dt>Role</dt><dd>{user.role}</dd>
+  </dl></section></>;
 }
 function RouteNotice({ forbidden = false }) {
   return <section className="panel"><Heading title={forbidden ? "Access denied" : "Page not found"}
@@ -44,9 +46,11 @@ export function AppRoutes() {
     <Route element={<Protected />}>
       <Route element={<Layout />}>
         <Route path="/profile" element={<Profile />} />
+        <Route path="/settings" element={<AccountSettings />} />
         <Route path="/forbidden" element={<RouteNotice forbidden />} />
         <Route element={<Protected role="MANAGER" />}>
           <Route path="/manager" element={<Overview />} />
+          <Route path="/manager/calendar" element={<CalendarPage />} />
           <Route path="/manager/shifts" element={<ShiftList />} />
           <Route path="/manager/shifts/new" element={<ShiftEditor key="create" />} />
           <Route path="/manager/shifts/:id" element={<ShiftDetail />} />
@@ -58,6 +62,7 @@ export function AppRoutes() {
         </Route>
         <Route element={<Protected role="STAFF" />}>
           <Route path="/staff" element={<AssignmentList own />} />
+          <Route path="/staff/calendar" element={<CalendarPage own />} />
           <Route path="/staff/assignments/:id" element={<AssignmentDetail own />} />
         </Route>
         <Route path="*" element={<RouteNotice />} />
@@ -66,5 +71,5 @@ export function AppRoutes() {
   </Routes></AuthProvider>;
 }
 export default function App() {
-  return <BrowserRouter><AppRoutes /></BrowserRouter>;
+  return <ThemeProvider><BrowserRouter><AppRoutes /></BrowserRouter></ThemeProvider>;
 }

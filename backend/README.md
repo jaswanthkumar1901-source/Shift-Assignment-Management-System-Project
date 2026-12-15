@@ -56,6 +56,20 @@ Content-Type: application/json
 
 Use the returned token as `Authorization: Bearer <token>`. `GET /api/auth/me` returns the authenticated profile.
 
+## Account settings
+
+Both roles use their bearer token for these routes:
+
+| Route | Request | Result |
+|---|---|---|
+| `GET /api/auth/me` | No body | Current profile, including optional phone |
+| `PATCH /api/auth/me` | `name` and/or `phone` | Updated public profile |
+| `PATCH /api/auth/password` | `currentPassword`, `newPassword`, `confirmPassword` | Password changed. Sign in again on each device. |
+
+Phone numbers use international format with a leading plus and 8–15 digits. An empty phone clears the field. Email, role and account ID are read-only. Email registration retains its unique index. Username, verified email changes and photo upload require separate backend support.
+
+Password changes are capped at five requests per authenticated user in 15 minutes by default. They require the current password and a different, matching new password of 12–32 characters and at most 72 UTF-8 bytes. The server hashes the new value with bcrypt and atomically increments a token version. Existing users and tokens without a version are treated as version zero. The optional schema additions need no backfill. Deploy the backend before the frontend. Every API instance must run the version check before password changes are enabled for users.
+
 ## Rate limiting
 
 | Traffic | Default | Configuration |

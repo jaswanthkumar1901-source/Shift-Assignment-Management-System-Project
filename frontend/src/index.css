@@ -3,12 +3,12 @@
 :root {
   font-family: "DM Sans", system-ui, sans-serif;
   color: #23233a;
-  background: #f6f6fb;
+  background: #f7f4fc;
   font-synthesis: none;
   --ink: #23233a;
   --muted: #5e6078;
-  --accent: #5342b5;
-  --line: #e3e4ee;
+  --accent: #5636b7;
+  --line: #e7e0f0;
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 280px; }

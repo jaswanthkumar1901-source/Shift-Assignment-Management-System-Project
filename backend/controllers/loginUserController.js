@@ -28,13 +28,14 @@ const loginUser = async (req, res) => {
         complete(outcome);
     }
 
-    const token = generateToken(userData);
+    const { tokenVersion, ...user } = userData;
+    const token = generateToken(user, tokenVersion);
 
     return res.status(200).json({
         success: true,
         message: "Login successful",
         token,
-        user: userData
+        user
     });
 };
 

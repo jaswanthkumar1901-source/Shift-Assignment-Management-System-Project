@@ -60,7 +60,13 @@ export async function apiRequest(endpoint, { method = "GET", body, token, signal
   } catch (error) {
     if (error.name === "AbortError") throw error;
     throw new ApiError(
+<<<<<<< Updated upstream
       "Unable to read a response from the API. Check your connection or contact support.",
+=======
+      navigator.onLine === false
+        ? "You’re offline. Reconnect and try again."
+        : "The browser couldn’t read a response from the API. Try again. If it continues, contact support.",
+>>>>>>> Stashed changes
       undefined, "NETWORK_ERROR"
     );
   }
@@ -76,9 +82,10 @@ export async function apiRequest(endpoint, { method = "GET", body, token, signal
     const code = data?.code;
     const retryAfter = response.headers.get("Retry-After");
     const safeMessage = data?.success === false && typeof code === "string" && typeof data.message === "string";
+    const fallback = response.status >= 500 ? "The server is temporarily unavailable. Try again shortly." : "The request could not be completed.";
     const message = response.status < 500 && safeMessage
       ? (Object.hasOwn(conflicts, code) ? conflicts[code] : data.message)
-      : defaults[response.status] ?? "The request could not be completed.";
+      : defaults[response.status] ?? fallback;
     const seconds = /^\d+$/.test(retryAfter ?? "") ? Number(retryAfter) : null;
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;

@@ -76,7 +76,7 @@ const loginUser = async (email, password) => {
         throw new HttpError(401, "Invalid email or password", "INVALID_CREDENTIALS");
     }
 
-    const user = await User.findOne({ email }).select("+passwordHash");
+    const user = await User.findOne({ email }).select("+passwordHash +tokenVersion");
     const matches = await bcrypt.compare(password, user?.passwordHash || unknownUserHash);
     if (!user || !matches) {
         throw new HttpError(401, "Invalid email or password", "INVALID_CREDENTIALS");
@@ -86,7 +86,8 @@ const loginUser = async (email, password) => {
         _id: user._id,
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        tokenVersion: user.tokenVersion ?? 0
     };
 };
 

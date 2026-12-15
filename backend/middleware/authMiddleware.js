@@ -50,9 +50,13 @@ const authMiddleware = async (req, res, next) => {
         req.verifiedUserId = decoded.userId.toLowerCase();
         return await userRateLimit(req, res, async () => {
             const user = await User.findById(req.verifiedUserId)
-                .select("_id name email role");
+                .select("_id name email role phone +tokenVersion");
             if (!user) {
                 throw new HttpError(401, "User account not found", "USER_NOT_FOUND");
+            }
+
+            if ((decoded.version ?? 0) !== (user.tokenVersion ?? 0)) {
+                throw new HttpError(401, "Session is no longer valid. Sign in again.", "SESSION_REVOKED");
             }
 
             if (!["STAFF", "MANAGER"].includes(user.role)) {
@@ -63,7 +67,8 @@ const authMiddleware = async (req, res, next) => {
                 _id: user._id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                phone: user.phone || ""
             };
             return next();
         });

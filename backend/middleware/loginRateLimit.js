@@ -176,6 +176,7 @@ module.exports = {
     beginLoginAttempt: createLoginGuard(),
     loginRequestLimit: policy("LOGIN_REQUEST", 60, 60000),
     registrationRateLimit: policy("REGISTER", 5, 3600000),
+    passwordChangeLimit: policy("PASSWORD_CHANGE", 5, 900000, { key: req => req.verifiedUserId }),
     publicRateLimit: policy("PUBLIC", 60, 60000),
     userRateLimit: policy("USER", 120, 60000, { key: req => req.verifiedUserId })
 };

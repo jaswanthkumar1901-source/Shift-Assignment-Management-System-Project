@@ -4,6 +4,8 @@ const userSchema=new Schema({
     name:{type:String,required:true,trim:true,minlength:2,maxlength:100},
 
     passwordHash:{type:String,required:true,select:false},
+    phone:{type:String,match:/^\+[1-9]\d{7,14}$/},
+    tokenVersion:{type:Number,min:0,default:0,select:false,validate:Number.isSafeInteger},
     
     email:{type:String,required:true,trim:true,lowercase:true,unique:true,
         match: [

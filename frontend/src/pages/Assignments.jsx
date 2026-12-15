@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ActionLink, Confirm, Empty, Heading, LoadState, Notice, Search, Status } from "../components/UI";
+import { ActionLink, Confirm, Empty, Heading, LoadState, Notice, Search, Status, Summary } from "../components/UI";
 import StaffPicker from "../components/StaffPicker";
+import WeeklyCalendar from "../components/WeeklyCalendar";
 import { useAuth } from "../context/session";
 import { useResource } from "../hooks/useResource";
 import { assignmentApi, shiftApi } from "../services/scheduling";
@@ -11,8 +12,9 @@ const base = "/manager/assignments";
 
 export function AssignmentTable({ rows, own = false, empty = "No assignments yet." }) {
   if (!rows.length) return <Empty>{empty}</Empty>;
+  const unique = [...new Map(rows.map(row => [row._id, row])).values()];
   return <div className="table-scroll"><table><thead><tr><th>Shift</th>{!own && <th>Staff member</th>}<th>Starts</th><th>Ends</th><th>Status</th></tr></thead>
-    <tbody>{rows.map(row => <tr key={row._id}>
+    <tbody>{unique.map(row => <tr key={row._id}>
       <th scope="row"><Link to={`${own ? "/staff/assignments" : base}/${row._id}`}>{row.shiftId?.shiftName ?? "Unavailable shift"}</Link></th>
       {!own && <td>{row.staffId?.name ?? "Unavailable"}</td>}
       <td>{displayDate(row.shiftId?.startTime)}</td><td>{displayDate(row.shiftId?.endTime)}</td>
@@ -43,7 +45,15 @@ export function AssignmentList({ own = false }) {
           return (!query || match) && (!upcoming || Date.parse(row.shiftId?.startTime) > now);
         });
         if (own) rows.sort((a, b) => (Date.parse(a.shiftId?.startTime) || 0) - (Date.parse(b.shiftId?.startTime) || 0));
-        return <AssignmentTable rows={rows} own={own} empty={search || upcoming ? "No assignments match these filters." : "No assignments yet."} />;
+        return <>
+          {own && <Summary label="My schedule totals" items={[
+            ["Assigned shifts", assignments.length, "calendar"],
+            ["Upcoming", assignments.filter(row => Date.parse(row.shiftId?.startTime) > now).length, "clock"],
+            ["Completed", assignments.filter(row => Date.parse(row.shiftId?.endTime) <= now).length, "check"],
+          ]} />}
+          {own && <WeeklyCalendar assignments={assignments} own />}
+          <AssignmentTable rows={rows} own={own} empty={search || upcoming ? "No assignments match these filters." : "No assignments yet."} />
+        </>;
       }}</LoadState>
     </section>
   </>;
