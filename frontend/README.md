@@ -1,55 +1,112 @@
-# Shiftboard frontend
+# Shiftboard Frontend
 
-React workspace for the Shift Assignment Management System.
+The React/Vite client for the [Shiftboard Shift Assignment Management System](../README.md). The frontend is deployed on [Vercel](https://shift-assignment-management.vercel.app) and communicates with the [Express backend](../backend/README.md) through HTTPS.
 
-## Run locally
+## Requirements
 
-Use Node.js 24 or the Node version supported by the installed Vite release. Start the backend on port 5000 (or update the frontend API URL to use the backend's configured port). Allow the Vite origin in the backend's `FRONTEND_ORIGIN`. Use a MongoDB replica set for shift updates, shift deletion and assignment writes. See [backend setup](../backend/README.md).
+- Node.js compatible with the installed Vite version (Node.js 24 is supported).
+- npm and a running Shiftboard backend.
+- A backend `FRONTEND_ORIGIN` or `FRONTEND_URL` configuration allowing the frontend origin.
+
+## Local development
+
+From the repository root, start the backend in one terminal:
 
 ```powershell
-# From the repository root in one terminal
 cd backend
 npm.cmd ci
-# Configure backend/.env using its example, including PORT=5000.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Configure MONGO_URI, JWT_SECRET, PORT=5000 and FRONTEND_ORIGIN.
 npm.cmd start
 ```
 
+In a second PowerShell terminal:
+
 ```powershell
-# From the repository root in another terminal
 cd frontend
 npm.cmd ci
-Copy-Item .env.example .env # Only when .env does not exist.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Configure VITE_API_BASE_URL=http://localhost:5000 in .env.
 npm.cmd run dev
 ```
 
-`VITE_API_BASE_URL` contains the public API origin. Keep credentials and signing secrets out of frontend environment variables. Serve the production build with an SPA fallback to `index.html` for client routes and configure the API origin at build time.
+For Git Bash, use `npm` rather than `npm.cmd` and copy `.env.example` to `.env` with `cp` if needed.
 
-## Workflows
+**Frontend environment:** `VITE_API_BASE_URL` must be the backend origin, for example `http://localhost:5000` locally or `https://shift-assignment-management.onrender.com` in production. Do not put credentials or JWT signing secrets in Vite environment variables: Vite embeds exposed values in the browser bundle.
 
-- Managers use `/manager`, `/manager/shifts`, `/manager/assignments`, and `/manager/staff` to view operational totals, maintain shifts, manage assignments, and find staff. Create/edit/detail routes are linked from their respective views.
-- Staff register at `/register`, authenticate at `/login`, and see their own schedule and assignment details at `/staff`. Both roles can view `/profile`.
-- Login validates the role using `/api/auth/me`. The bearer token is kept in tab-scoped session storage. Refresh and direct navigation in the same tab restore the user through GET /api/auth/me. Temporary failures offer a retry without clearing the token. Signing out, changing your password, or a confirmed session rejection clears it. The API remains the authorization boundary.
-- Shifts and assignments are filtered in the browser because backend list endpoints return full lists. The manager STAFF directory uses backend cursor paging. Staff details use the user's authorized assignment list.
-- Forms convert local times to ISO instants and display the active browser timezone. Unedited timestamps keep their original precision and instant. If a new local time is ambiguous during a daylight-saving rollback, the browser chooses the earlier occurrence.
+## Workspaces and navigation
 
-## Verify
+| Role | Main workspace | Capabilities |
+| --- | --- | --- |
+| MANAGER | `/manager` | Dashboard, weekly roster, shift CRUD, assignments, staff directory, calendar |
+| STAFF | `/staff` | Personal schedule, own assignments and calendar |
+| Both | `/profile` and account settings | Update display name/phone, change password, choose appearance |
 
-```powershell
-npm.cmd run lint
-npm.cmd run build
+The application also supports registration, login, role-aware navigation and an access-denied page. A successful login routes the user to a page allowed for their role or to their default dashboard. `/dashboard` resolves to the appropriate workspace.
+
+## Authentication and session restoration
+
+- The frontend saves the JWT in **tab-scoped `sessionStorage`** and restores the current user with `GET /api/auth/me` before deciding which protected route to render.
+- A refresh in the same tab retains a valid session. An independent browser session may require a new sign-in.
+- A confirmed invalid, expired or revoked token clears the session. Explicit sign-out and successful password change also clear it.
+- Temporary network/backend failures show a retry state without automatically erasing the saved token.
+- The backend, not the UI, is the final authority for MANAGER and STAFF permissions.
+
+## Scheduling interface
+
+- Create and edit shifts with **Start date**, **Start time**, **End date** and **End time** as separate controls.
+- Dates display as `DD/MM/YYYY`; the accessible calendar supports keyboard navigation.
+- A custom **24-hour analog clock** lets users select hours and minutes, with numeric keyboard input and Cancel/OK actions.
+- Visible time fields show `HH:MM`, without seconds or milliseconds.
+- Local date/time selections are converted into ISO instants for the API. Overnight shifts are supported.
+- Editing a shift's name without changing its dates preserves the original timestamp precision and instant.
+- Calendars use the browser's timezone and show overnight assignments on the dates they overlap.
+
+Daylight-saving transitions can create nonexistent or repeated local times. Follow the application's validation behavior and check timezone-sensitive schedules before saving.
+
+## Dashboard and appearance
+
+The manager dashboard summarizes operational activity and provides a weekly staff roster. The staff dashboard shows the authenticated user's schedule and upcoming assignments. Calendar navigation supports week-by-week browsing. Responsive layouts support desktop and mobile screens.
+
+The account menu provides Light, Dark and System appearance modes. Personal details and password change actions use authenticated backend endpoints.
+
+## API interaction
+
+The API client reads `VITE_API_BASE_URL`, sends JSON requests and attaches `Authorization: Bearer <token>` when authenticated. It displays controlled messages for common API errors and rate-limit `Retry-After` responses. Login and registration requests are rate-limited by the backend; avoid automatic retry loops.
+
+## Quality checks
+
+```bash
+cd frontend
+npm run lint
+npm run build
 ```
 
-For browser checks involving writes, use dedicated manager and staff accounts on a disposable MongoDB replica set.
+For end-to-end checks, verify MANAGER and STAFF sign-in, refresh persistence, role boundaries, shift create/edit, analog time selection, overnight schedules, theme changes and mobile layout. Use test accounts and a disposable database for destructive writes.
 
+## Vercel deployment
 
-## Production deployment
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `frontend` |
+| Framework | Vite |
+| Install command | `npm ci` |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+| Environment | `VITE_API_BASE_URL=https://shift-assignment-management.onrender.com` |
 
-Set the Vercel production branch to main, the root directory to frontend, and the framework to Vite. Install with npm ci, build with npm run build, and publish dist. Set the Production VITE_API_BASE_URL to the public HTTPS Render service origin and redeploy so Vite includes it in the bundle.
+Ensure SPA route fallback serves `index.html` for direct navigation to frontend routes. Redeploy after changing build-time environment variables. Configure the Render backend to allow the exact Vercel production origin in CORS.
 
-Set the Render branch to main and its root directory to backend. Use npm ci to build, npm start to launch, and /health for the health check. Configure FRONTEND_URL to the exact Vercel production origin, or include that origin in FRONTEND_ORIGIN if it is set. A 204 login preflight must also include Access-Control-Allow-Origin matching the browser origin. Check the same header on the login POST response.
+## Troubleshooting
 
-## Dashboard and account settings
+| Symptom | Check |
+| --- | --- |
+| Login blocked by browser | Exact CORS origin, preflight and POST response headers |
+| Login disappears on refresh | Session restoration, token validity and `/api/auth/me` response |
+| Access denied | Role, protected route and saved destination |
+| `API_CONFIGURATION` error | `VITE_API_BASE_URL` and HTTPS origin |
+| Build fails | `npm run lint`, `npm run build`, unresolved merge markers |
+| Backend root shows `ROUTE_NOT_FOUND` | Use backend `/health`; the website is on Vercel |
 
-The manager and staff dashboards include weekly roster views, with dedicated calendar routes for each role. Weeks start Monday in the browser timezone. Overnight assignments appear on each affected date, and visible segments are clipped to local day boundaries.
-
-Account settings let users update a display name and optional phone and change their password. Choose Light, Dark or System under Appearance in the account menu. Theme preferences are stored in the browser. Protected deep links restore the session before routing. A tab without a saved token prompts for sign-in. Deploy the backend account endpoints before publishing this frontend.
+For backend API details, environment settings, transaction requirements and security limits, see the [Backend README](../backend/README.md).

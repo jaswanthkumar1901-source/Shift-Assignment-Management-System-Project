@@ -1,6 +1,6 @@
-# Shift Assignment Management System — Backend
+# Shiftboard Backend — REST API
 
-The backend is an Express API using MongoDB and Mongoose. It provides STAFF registration and authentication, manager-only shift management, and manager/staff assignment endpoints.
+The backend for [Shiftboard](../README.md) is an Express REST API using MongoDB and Mongoose. It provides STAFF registration and authentication, manager-only shift management, and manager/staff assignment endpoints. The public user interface is the [React frontend](../frontend/README.md), hosted on [Vercel](https://shift-assignment-management.vercel.app).
 
 ## Requirements
 
@@ -210,3 +210,11 @@ The backend does not migrate data or automatically switch to Atlas. Existing loc
 3. Configure Postman Bearer Token authorization for protected routes.
 4. Try role boundaries: STAFF requests to manager routes should return 403; missing/invalid tokens should return 401.
 5. Test overlap and transaction cases only against a replica-set/sharded test database. Do not use the development database for destructive test cases.
+
+## Render deployment and root URL
+
+The backend is hosted at `https://shift-assignment-management.onrender.com`. The supported public health endpoint is [GET /health](https://shift-assignment-management.onrender.com/health). Opening the service root `/` currently returns `ROUTE_NOT_FOUND`: this is an expected response from the API's unmatched-route handler, **not** evidence that the deployment is down. The frontend website runs separately on Vercel.
+
+To present a friendly API welcome response at `/`, add an explicit public `GET /` handler **before** the 404 handler, without exposing secrets or changing existing API routes. This is optional and not currently documented as implemented.
+
+For the complete project overview, see the [root README](../README.md).
