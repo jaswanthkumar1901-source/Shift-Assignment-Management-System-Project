@@ -60,16 +60,22 @@ Use the returned token as `Authorization: Bearer <token>`. `GET /api/auth/me` re
 
 | Traffic | Default | Configuration |
 |---|---|---|
-| Login | 5 failed or in-flight attempts per 15 minutes per IP | `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MS` |
+| Login credential failures | 5 failures in a rolling 15-minute window per client IPv4 address or IPv6 /64 and normalized login email | Fixed policy |
+| Aggregate login failures | 30 failures in a rolling 15-minute window per client IP key, followed by a 5-minute block | `LOGIN_IP_FAILURE_MAX` |
+| Raw login POST requests | 60 per minute per client IP key, before JSON parsing | `LOGIN_REQUEST_RATE_LIMIT_MAX`, `LOGIN_REQUEST_RATE_LIMIT_WINDOW_MS` |
 | Registration | 5 requests per hour per IP | `REGISTER_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_WINDOW_MS` |
 | Protected endpoints | 120 requests per minute per verified JWT user ID | `USER_RATE_LIMIT_MAX`, `USER_RATE_LIMIT_WINDOW_MS` |
 | Rejected authentication and unmatched API routes | 60 requests per minute per IP | `PUBLIC_RATE_LIMIT_MAX`, `PUBLIC_RATE_LIMIT_WINDOW_MS` |
 
-Limits are positive integers. Window values are in milliseconds. IPv4-mapped IPv6 addresses share their IPv4 bucket, and native IPv6 clients share a bucket within each /64. Login reserves a slot before parsing the request body. Client error responses and unfinished requests keep that slot until expiry. Successful responses and server errors release the slot. Registration counts all requests, including malformed requests and successful registrations. Protected requests share a user budget across endpoints, independent of the caller's IP, after signature and claim validation and before the user lookup. Authorization still uses the role read from MongoDB. CORS preflights and the liveness endpoint are outside these quotas.
+Limits are positive integers. Configurable windows use milliseconds. IPv4-mapped IPv6 addresses share their IPv4 key. Native IPv6 clients share a key within each /64.
 
-Each policy uses a process-local fixed window and retains at most `RATE_LIMIT_MAX_KEYS` active keys (default 10,000 per policy). Expired entries are pruned as requests arrive. At capacity, new keys get a temporary 503 with `Retry-After`; active keys continue to use their own quotas. A process restart clears its counters. This mode supports one API process, including local development, and requires no Redis. Before running multiple processes or containers, use a shared atomic store with expiry and explicit outage handling, or enforce equivalent shared limits at a trusted gateway. Set and monitor an edge request budget for distributed credential stuffing and tune limits against observed traffic, including shared NATs and dashboard bursts.
+A fifth invalid-credential response still returns 401 and starts a 3-minute lockout. The next request for that IP and login email gets 429 with the remaining time in `Retry-After`. New sequences of five failures produce lockouts of 5, 10, and at most 15 minutes. Requests during a lock leave its expiry and escalation unchanged. After 24 hours without a failure, the next lockout is 3 minutes again. Successful authentication clears the pair's current failure sequence and preserves its escalation history until the quiet period expires. It also preserves the independent IP budgets. Unknown emails use the same public error and throttling policy as registered emails. There is no account-wide lock.
 
-Leave `TRUST_PROXY_CIDRS` unset for direct connections. Behind a reverse proxy, supply a comma-separated list of its actual source addresses or narrow CIDRs. Restrict backend ingress to the trusted proxies and have the edge overwrite forwarded headers from clients. Test the full request path before deploying. [Express proxy configuration](https://expressjs.com/en/guide/behind-proxies/)
+Only credential failures affect progressive and aggregate failure counts. Concurrent checks reserve capacity until authentication finishes and may receive a temporary 503 if all slots are in flight. Preflights remain outside the budgets. Registration keeps its own POST quota. Protected schedule reads retain the ordinary verified-user quota.
+
+The rate-limit stores are process-local and bounded by `RATE_LIMIT_MAX_KEYS` (default 10,000 per policy). A restart clears their history. Use a shared atomic store or equivalent edge enforcement before running multiple backend processes. The pair keys are derived with a process-local secret, and the limiter does not store submitted passwords or JWTs.
+
+For direct connections, leave `TRUST_PROXY_CIDRS` unset. On Render, use that variable only with verified ingress proxy addresses or narrow CIDRs for the actual request path. Express resolves the forwarded chain from the socket toward the first untrusted address. Do not use Render's outbound ranges, blanket trust, or the leftmost client-supplied header. Validate the full chain, IPv4/IPv6 behavior, and a direct spoofed header in staging before activating the setting. Without verified ingress configuration, the backend falls back to the socket address, which can group proxied visitors in the aggregate budgets. [Express proxy configuration](https://expressjs.com/en/guide/behind-proxies/)
 
 ```http
 HTTP/1.1 429 Too Many Requests

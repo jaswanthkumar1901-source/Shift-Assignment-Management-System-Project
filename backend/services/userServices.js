@@ -1,6 +1,9 @@
 const User = require("../models/user");
 const bcrypt = require("bcryptjs");
+const { randomBytes } = require("node:crypto");
 const HttpError = require("../utils/httpError");
+
+const unknownUserHash = bcrypt.hashSync(randomBytes(32).toString("hex"), 12);
 
 const registerUser = async (name, email, password) => {
     if (typeof name !== "string" ||
@@ -74,7 +77,8 @@ const loginUser = async (email, password) => {
     }
 
     const user = await User.findOne({ email }).select("+passwordHash");
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    const matches = await bcrypt.compare(password, user?.passwordHash || unknownUserHash);
+    if (!user || !matches) {
         throw new HttpError(401, "Invalid email or password", "INVALID_CREDENTIALS");
     }
 

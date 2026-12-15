@@ -1,6 +1,6 @@
 const express = require("express");
 const { isIP } = require("node:net");
-const { loginRateLimit, registrationRateLimit, publicRateLimit } = require("./middleware/loginRateLimit");
+const { loginRequestLimit, registrationRateLimit, publicRateLimit } = require("./middleware/loginRateLimit");
 const cors = require("cors");
 const userRoutes = require("./routes/userRoutes");
 const shiftRoutes = require("./routes/shiftRoutes");
@@ -38,7 +38,7 @@ app.use(cors({
     allowedHeaders: ["Content-Type", "Authorization"],
     exposedHeaders: ["Retry-After"]
 }));
-app.post("/api/auth/login", loginRateLimit);
+app.post("/api/auth/login", loginRequestLimit);
 app.post("/api/auth/register", registrationRateLimit);
 app.use(express.json({ limit: "100kb" }));
 app.use("/api/shifts", shiftRoutes);

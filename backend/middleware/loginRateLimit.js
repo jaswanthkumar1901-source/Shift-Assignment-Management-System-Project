@@ -1,4 +1,5 @@
 const { isIP, SocketAddress } = require("node:net");
+const { createHmac, randomBytes } = require("node:crypto");
 const { performance } = require("node:perf_hooks");
 
 const positiveInteger = (name, fallback) => {
@@ -28,7 +29,7 @@ const clientKey = (req) => {
 };
 
 const createLimiter = ({
-    max, windowMs, maxKeys, code, key = clientKey, failedOnly = false,
+    max, windowMs, maxKeys, code, key = clientKey,
     now = () => performance.now()
 }) => {
     const clients = new Map();
@@ -59,15 +60,6 @@ const createLimiter = ({
         }
 
         record.count += 1;
-        if (failedOnly) {
-            res.once("finish", () => {
-                if ((res.statusCode < 400 || res.statusCode >= 500) &&
-                    clients.get(bucket) === record) {
-                    record.count -= 1;
-                    if (record.count === 0) clients.delete(bucket);
-                }
-            });
-        }
         return next();
     };
 };
@@ -80,9 +72,109 @@ const policy = (name, max, windowMs, options = {}) => createLimiter({
     ...options
 });
 
+const LOGIN_WINDOW = 15 * 60 * 1000;
+const RESET_AFTER = 24 * 60 * 60 * 1000;
+
+function createAttemptBudget({ max, lockouts, idleMs, maxKeys, now, clearOnSuccess }) {
+    const records = new Map();
+    let nextSweep = 0;
+
+    return key => {
+        const timestamp = now();
+        if (timestamp >= nextSweep) {
+            for (const [candidate, record] of records) {
+                if (!record.pending && timestamp - record.lastFailure >= idleMs) records.delete(candidate);
+            }
+            nextSweep = timestamp + 60000;
+        }
+
+        let record = records.get(key);
+        if (record && !record.pending && timestamp - record.lastFailure >= idleMs) {
+            records.delete(key);
+            record = undefined;
+        }
+        if (!record) {
+            if (records.size >= maxKeys) return { status: 503, seconds: 60, code: "RATE_LIMITER_CAPACITY" };
+            record = { failures: [], pending: 0, level: 0, lockedUntil: 0, lastFailure: -Infinity };
+            records.set(key, record);
+        }
+
+        if (timestamp < record.lockedUntil) {
+            return { status: 429, seconds: Math.ceil((record.lockedUntil - timestamp) / 1000) };
+        }
+
+        record.failures = record.failures.filter(at => timestamp - at < LOGIN_WINDOW);
+        if (record.failures.length + record.pending >= max) {
+            return { status: 503, seconds: 1, code: "LOGIN_BUSY" };
+        }
+        record.pending += 1;
+
+        return {
+            complete(outcome) {
+                record.pending -= 1;
+                if (outcome === "invalid") {
+                    const finishedAt = now();
+                    if (finishedAt - record.lastFailure >= idleMs) record.level = 0;
+                    record.lastFailure = finishedAt;
+                    record.failures = record.failures.filter(at => finishedAt - at < LOGIN_WINDOW);
+                    record.failures.push(finishedAt);
+                    if (record.failures.length >= max) {
+                        record.lockedUntil = finishedAt + lockouts[record.level];
+                        record.level = Math.min(record.level + 1, lockouts.length - 1);
+                        record.failures = [];
+                    }
+                } else if (outcome === "success" && clearOnSuccess) {
+                    record.failures = [];
+                }
+                if (!record.pending && record.lastFailure === -Infinity) records.delete(key);
+            }
+        };
+    };
+}
+
+function createLoginGuard({
+    now = () => performance.now(), maxKeys = positiveInteger("RATE_LIMIT_MAX_KEYS", 10000)
+} = {}) {
+    const secret = randomBytes(32);
+    const pairBudget = createAttemptBudget({
+        max: 5, lockouts: [180000, 300000, 600000, 900000],
+        idleMs: RESET_AFTER, maxKeys, now, clearOnSuccess: true
+    });
+    const ipBudget = createAttemptBudget({
+        max: positiveInteger("LOGIN_IP_FAILURE_MAX", 30), lockouts: [300000],
+        idleMs: LOGIN_WINDOW, maxKeys, now, clearOnSuccess: false
+    });
+
+    return (req, res, email) => {
+        const ip = clientKey(req);
+        const identifier = typeof email === "string" ? email.trim().toLowerCase() : "";
+        const pairKey = createHmac("sha256", secret).update(JSON.stringify([ip, identifier])).digest("hex");
+        const pair = pairBudget(pairKey);
+        const ipAttempt = pair.complete && ipBudget(ip);
+        const denied = !pair.complete ? pair : !ipAttempt.complete ? ipAttempt : null;
+        if (denied) {
+            pair.complete?.("other");
+            const { status, seconds, code = "LOGIN_RATE_LIMITED" } = denied;
+            res.set("Retry-After", String(seconds));
+            res.status(status).json({
+                success: false,
+                message: status === 429 ? "Too many requests. Try again later." : "Login temporarily unavailable.",
+                code
+            });
+            return null;
+        }
+
+        return outcome => {
+            pair.complete(outcome);
+            ipAttempt.complete(outcome);
+        };
+    };
+}
+
 module.exports = {
-    createLimiter,
-    loginRateLimit: policy("LOGIN", 5, 900000, { failedOnly: true }),
+    createLoginGuard,
+    beginLoginAttempt: createLoginGuard(),
+    loginRequestLimit: policy("LOGIN_REQUEST", 60, 60000),
     registrationRateLimit: policy("REGISTER", 5, 3600000),
     publicRateLimit: policy("PUBLIC", 60, 60000),
     userRateLimit: policy("USER", 120, 60000, { key: req => req.verifiedUserId })
