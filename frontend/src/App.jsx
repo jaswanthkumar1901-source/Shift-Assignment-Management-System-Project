@@ -6,7 +6,7 @@ import CalendarPage from "./pages/CalendarPage";
 import { useAuth } from "./context/session";
 import Layout from "./components/Layout";
 import { WorkspaceLoading } from "./components/Brand";
-import { ActionLink, Heading } from "./components/UI";
+import { ActionLink, Heading, Notice } from "./components/UI";
 import StaffPicker from "./components/StaffPicker";
 import AuthPage from "./pages/AuthPage";
 import Overview from "./pages/Overview";
@@ -38,9 +38,23 @@ function RouteNotice({ forbidden = false }) {
     description={forbidden ? "Your account does not have access to this page." : "This page could not be found."}
     action={<ActionLink to="/">Go to workspace</ActionLink>} /></section>;
 }
-export function AppRoutes() {
-  return <AuthProvider><Routes>
+function SessionRoutes() {
+  const { restoration, retryRestoration, logout } = useAuth();
+  if (restoration) {
+    if (!restoration.error) return <WorkspaceLoading />;
+    return <main className="panel detail">
+      <Heading title="Unable to restore your session" description="Your saved session is still available. Retry when the service is reachable." />
+      <Notice error={restoration.error} />
+      <div className="actions">
+        <button type="button" className="primary" onClick={retryRestoration}>Try again</button>
+        <button type="button" onClick={logout}>Sign out</button>
+      </div>
+    </main>;
+  }
+
+  return <Routes>
     <Route path="/" element={<Home />} />
+    <Route path="/dashboard" element={<Home />} />
     <Route path="/login" element={<AuthPage key="login" />} />
     <Route path="/register" element={<AuthPage key="register" register />} />
     <Route element={<Protected />}>
@@ -68,7 +82,10 @@ export function AppRoutes() {
         <Route path="*" element={<RouteNotice />} />
       </Route>
     </Route>
-  </Routes></AuthProvider>;
+  </Routes>;
+}
+export function AppRoutes() {
+  return <AuthProvider><SessionRoutes /></AuthProvider>;
 }
 export default function App() {
   return <ThemeProvider><BrowserRouter><AppRoutes /></BrowserRouter></ThemeProvider>;

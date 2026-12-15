@@ -212,3 +212,26 @@ tbody tr:hover { background:#f9f6ff; }
 .profile-appearance label { display:flex; align-items:center; gap:.52rem; min-height:33px; padding:.25rem .35rem; border-radius:.45rem; cursor:pointer; font-size:.87rem; }
 .profile-appearance .theme-selected { background:light-dark(#f0e8fd,#44315c); }
 .profile-appearance input { width:.95rem; height:.95rem; min-height:0; margin:0; padding:0; accent-color:var(--accent); }
+
+
+.shift-input,.shift-time,.calendar-month { display:flex; align-items:center; gap:.5rem; }
+.shift-input { margin-top:.45rem; }
+.shift-input input { flex:1; }
+.shift-input button { padding-inline:.7rem; }
+.shift-label { display:block; margin-bottom:.45rem; font-weight:700; }
+.shift-time { width:100%; justify-content:space-between; min-height:44px; text-align:left; }
+.shift-picker { width:min(23rem,calc(100% - 1rem)); max-width:none; }
+.shift-picker h2 { margin-bottom:.75rem; }
+.shift-picker .actions { justify-content:flex-end; margin-top:.85rem; }
+.calendar-month { justify-content:space-between; }
+.picker-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.15rem; margin-top:.75rem; text-align:center; }
+.picker-calendar > span { color:var(--muted); font-size:.75rem; }
+.picker-calendar button { min-width:0; min-height:34px; padding:0; font-size:.83rem; }
+.picker-calendar button.outside-month { color:var(--muted); }
+:root .picker-calendar button[aria-pressed="true"] { background:light-dark(#ede4ff,#4b376b); border-color:var(--accent); color:var(--ink); }
+.clock-fields { display:grid; grid-template-columns:1fr 1fr; gap:.65rem; }
+.clock-face { margin:auto; position:relative; aspect-ratio:1; width:min(100%,15.5rem); border-radius:50%; cursor:crosshair; background:light-dark(#f0eafa,#36294a); }
+.clock-face svg { position:absolute; inset:0; width:100%; height:100%; stroke:var(--accent); stroke-width:.75; fill:var(--accent); pointer-events:none; }
+.clock-face .clock-tip { fill:light-dark(#ded0fb,#654b84); }
+.clock-face span { position:absolute; transform:translate(-50%,-50%); pointer-events:none; font-size:.8rem; font-weight:700; }
+.clock-face .clock-selected { color:var(--ink); font-weight:850; }

@@ -4,7 +4,8 @@ import { ActionLink, Confirm, Empty, Heading, LoadState, Notice, Search, Status 
 import { useAuth } from "../context/session";
 import { useResource } from "../hooks/useResource";
 import { shiftApi } from "../services/scheduling";
-import { displayDate, localValue, shiftPayload, zone } from "../utils/forms";
+import { displayDate, localShiftFields, shiftPayload, zone } from "../utils/forms";
+import { ShiftDate, ShiftTime } from "../components/ShiftPickers";
 
 const base = "/manager/shifts";
 
@@ -43,12 +44,16 @@ export function ShiftFields({ original, onSave }) {
     } catch (failure) { setError(failure); }
     finally { setBusy(false); }
   };
+  const start = localShiftFields(original?.startTime);
+  const end = localShiftFields(original?.endTime);
   return <form className="panel form" onSubmit={submit} noValidate>
     <Notice error={error} />
     <label>Shift name<input name="shiftName" defaultValue={original?.shiftName} required maxLength={100} /></label>
     <div className="form-grid">
-      <label>Start time<input name="startTime" type="datetime-local" step="0.001" defaultValue={localValue(original?.startTime)} required /></label>
-      <label>End time<input name="endTime" type="datetime-local" step="0.001" defaultValue={localValue(original?.endTime)} required /></label>
+      <ShiftDate name="startDate" label="Start date" initialValue={start.date} />
+      <ShiftTime name="startTime" label="Start time" initialValue={start.time} />
+      <ShiftDate name="endDate" label="End date" initialValue={end.date} />
+      <ShiftTime name="endTime" label="End time" initialValue={end.time} />
     </div>
     <p className="muted">Times are entered in {zone}.</p>
     <div className="actions"><ActionLink to={original ? `${base}/${original._id}` : base}>Cancel</ActionLink>

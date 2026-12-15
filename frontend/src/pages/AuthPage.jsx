@@ -16,8 +16,13 @@ export default function AuthPage({ register = false }) {
   const navigate = useNavigate();
   if (user) {
     const from = location.state?.from;
-    const internal = typeof from === "string" && /^\/(?:[^/\\]|$)/.test(from);
-    return <Navigate replace to={internal ? from : user.role === "MANAGER" ? "/manager" : "/staff"} />;
+    const dashboard = user.role === "MANAGER" ? "/manager" : "/staff";
+    const path = typeof from === "string" ? from.split(/[?#]/, 1)[0] : "";
+    const sameWorkspace = !path.includes("\\") && !path.includes("//") && !path.includes("%") &&
+      !path.split("/").some(segment => segment === "." || segment === "..") &&
+      (path === dashboard || path.startsWith(dashboard + "/"));
+    const sharedPage = path === "/profile" || path === "/settings";
+    return <Navigate replace to={sameWorkspace || sharedPage ? from : dashboard} />;
   }
   const submit = async event => {
     event.preventDefault();
