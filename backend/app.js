@@ -24,14 +24,17 @@ for (const proxy of trustedProxies) {
     }
 }
 app.set("trust proxy", trustedProxies.length ? trustedProxies : false);
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
+const configuredOrigins = process.env.FRONTEND_ORIGIN?.trim() ||
+    process.env.FRONTEND_URL?.trim();
+
+const allowedOrigins = (configuredOrigins || "http://localhost:5173")
     .split(",")
-    .map(origin => origin.trim())
+    .map(origin => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
 app.use(cors({
     origin: allowedOrigins,
-    methods: ["GET", "POST", "PATCH", "DELETE"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     exposedHeaders: ["Retry-After"]
 }));

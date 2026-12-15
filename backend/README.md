@@ -18,7 +18,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm start
 ```
 
-Configure `MONGO_URI` for a local MongoDB database. The sample URI points to `shift_management` on loopback. `JWT_SECRET` must be at least 32 bytes. `JWT_EXPIRES_IN` defaults to `8h`; `PORT` defaults to `3000`. `FRONTEND_ORIGIN` is a comma-separated allowlist of browser origins and defaults to `http://localhost:5173`.
+Configure `MONGO_URI` for a local MongoDB database. The sample URI points to `shift_management` on loopback. `JWT_SECRET` must be at least 32 bytes. `JWT_EXPIRES_IN` defaults to `8h`; `PORT` defaults to `3000`. `FRONTEND_ORIGIN` is a comma-separated allowlist of exact browser origins. On Render, `FRONTEND_URL` is accepted when `FRONTEND_ORIGIN` is unset or blank. If neither is set, the allowlist defaults to `http://localhost:5173`.
 
 `MANAGER_NAME`, `MANAGER_EMAIL`, and `MANAGER_PASSWORD` are only needed by the seed command. They are never required for application startup. Replace the sample manager password with a private value that meets the seed script's 8–32 character limit.
 

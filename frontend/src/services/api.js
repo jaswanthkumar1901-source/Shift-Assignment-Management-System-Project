@@ -1,4 +1,26 @@
-const base = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "");
+const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function resolveApiOrigin() {
+  if (!configuredBase) {
+    throw new ApiError("The API address is missing. Configure VITE_API_BASE_URL.", undefined, "API_CONFIGURATION");
+  }
+
+  let url;
+  try { url = new URL(configuredBase); } catch { /* Report a configuration error below. */ }
+  const path = url?.pathname.replace(/\/+$/, "");
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+    url.search || url.hash || (path !== "" && path !== "/api")) {
+    throw new ApiError("VITE_API_BASE_URL must contain a valid backend origin.", undefined, "API_CONFIGURATION");
+  }
+
+  if (window.location.protocol === "https:" &&
+    (url.protocol !== "https:" || localHosts.has(url.hostname))) {
+    throw new ApiError("The deployed app requires a public HTTPS backend origin.", undefined, "API_CONFIGURATION");
+  }
+
+  return url.origin;
+}
 const conflicts = {
   ASSIGNMENT_OVERLAP: "This staff member already has an overlapping shift.",
   SHIFT_ASSIGNMENT_OVERLAP: "This change would overlap an existing staff assignment.",
@@ -21,8 +43,9 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest(endpoint, { method = "GET", body, token, signal } = {}) {
-  if (!base) throw new ApiError("The API address is missing. Configure VITE_API_BASE_URL.");
+  const base = resolveApiOrigin();
   let response;
+  let content;
   try {
     response = await fetch(base + endpoint, {
       method, signal,
@@ -33,12 +56,15 @@ export async function apiRequest(endpoint, { method = "GET", body, token, signal
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    content = await response.text();
   } catch (error) {
     if (error.name === "AbortError") throw error;
-    throw new ApiError("Unable to reach the server. Check your connection and try again.");
+    throw new ApiError(
+      "Unable to read a response from the API. Check your connection or contact support.",
+      undefined, "NETWORK_ERROR"
+    );
   }
 
-  const content = await response.text();
   let data;
   if (content && response.headers.get("content-type")?.includes("application/json")) {
     try { data = JSON.parse(content); } catch { /* Handled as an invalid response below. */ }

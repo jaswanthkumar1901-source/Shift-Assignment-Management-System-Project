@@ -40,3 +40,10 @@ npm.cmd run build
 ```
 
 For browser checks involving writes, use dedicated manager and staff accounts on a disposable MongoDB replica set.
+
+
+## Production deployment
+
+Set the Vercel production branch to main, the root directory to frontend, and the framework to Vite. Install with npm ci, build with npm run build, and publish dist. Set the Production VITE_API_BASE_URL to the public HTTPS Render service origin and redeploy so Vite includes it in the bundle.
+
+Set the Render branch to main and its root directory to backend. Use npm ci to build, npm start to launch, and /health for the health check. Configure FRONTEND_URL to the exact Vercel production origin, or include that origin in FRONTEND_ORIGIN if it is set. A 204 login preflight must also include Access-Control-Allow-Origin matching the browser origin. Check the same header on the login POST response.
